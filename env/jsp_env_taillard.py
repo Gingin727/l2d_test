@@ -1,5 +1,6 @@
+import math
 import torch
-from utils.config import step_penalty
+from utils.config import step_penalty, pos_enc_dim
 
 class JssEnvTaillard:
     def __init__(self, jobs, machines=None):
@@ -18,6 +19,8 @@ class JssEnvTaillard:
         self.op_machine = []
         self.job_of_op = []
         self.prev_of_op = []
+        self.op_step = []
+        self.job_len = []
         idx = 0
         for j_id, job in enumerate(self.jobs):
             for k, (m, p) in enumerate(job):
@@ -25,9 +28,13 @@ class JssEnvTaillard:
                 self.proc_times.append(p)
                 self.job_of_op.append(j_id)
                 self.prev_of_op.append(idx - 1 if k > 0 else -1)
+                self.op_step.append(k)
+                self.job_len.append(len(job))
                 idx += 1
         self.proc_times = torch.tensor(self.proc_times, dtype=torch.float32)
         self.op_machine = torch.tensor(self.op_machine, dtype=torch.float32)
+        self.op_step = torch.tensor(self.op_step, dtype=torch.float32)
+        self.job_len = torch.tensor(self.job_len, dtype=torch.float32)
         self.reset()
 
     def build_hetero_edges(self):
@@ -62,7 +69,19 @@ class JssEnvTaillard:
         j_idx = torch.tensor(self.job_of_op, dtype=torch.long)
         job_avail = self.job_time[j_idx] - current_time
         feat_wait = torch.relu(m_avail - job_avail)
-        x = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
+        pos = self.op_step
+        d = pos_enc_dim
+        if d > 0:
+            div = torch.exp(torch.arange(0, d, 2, dtype=torch.float32) * (-math.log(10000.0) / d))
+            sin = torch.sin(pos.unsqueeze(1) * div)
+            cos = torch.cos(pos.unsqueeze(1) * div)
+            pe = torch.zeros(self.n_ops, d, dtype=torch.float32)
+            pe[:, 0::2] = sin
+            pe[:, 1::2] = cos
+            scalars = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
+            x = torch.cat([scalars, pe], dim=1)
+        else:
+            x = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
         return x
 
     def machine_ids(self):
