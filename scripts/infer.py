@@ -25,10 +25,11 @@ def main():
         jobs = load_taillard(arg)
         ck_suffix = None
     env = JssEnvTaillard(jobs)
-    x0, _, _, _ = env.reset()
+    x0, _, _, _, _ = env.reset()
     in_dim = x0.size(1)
     num_machines = len(env.machines)
-    policy = ActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=8)
+    from models.policy import HeteroActorCritic
+    policy = HeteroActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=8)
     ckpt_path = os.path.join(ROOT, "checkpoints", "spectral_policy.pt")
     if ck_suffix:
         ckpt_alt = os.path.join(ROOT, "checkpoints", f"spectral_policy_{ck_suffix}")
@@ -40,12 +41,12 @@ def main():
         print("loaded", ckpt_path)
     else:
         print("no checkpoint found, using random-initialized policy")
-    x, edge_index, mask, mid = env.reset()
+    x, ej, em, mask, mid = env.reset()
     done = False
     while not done:
-        probs, value, _ = policy(x, edge_index, mask, mid)
+        probs, value, _ = policy(x, ej, em, mask, mid)
         action = torch.argmax(probs).item()
-        (x, edge_index, mask, mid), r, done, info = env.step(action)
+        (x, ej, em, mask, mid), r, done, info = env.step(action)
     print("makespan", info["makespan"])
     print(text_gantt(env.timeline, env.n_ops))
 

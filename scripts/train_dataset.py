@@ -9,6 +9,7 @@ if ROOT not in sys.path:
 from env.bench_loader import load_taillard
 from env.jsp_env_taillard import JssEnvTaillard
 from models.policy import ActorCritic
+from utils.config import emb_dim
 from algorithm.ppo import PPOAgent
 
 def main():
@@ -21,13 +22,14 @@ def main():
     try:
         sample_jobs = load_taillard(sample_path)
         sample_env = JssEnvTaillard(sample_jobs)
-        x0, _, _, _ = sample_env.reset()
+        x0, _, _, _, _ = sample_env.reset()
         in_dim = x0.size(1)
         num_machines = len(sample_env.machines)
     except Exception:
         in_dim = 4
         num_machines = 1
-    policy = ActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=8)
+    from models.policy import HeteroActorCritic
+    policy = HeteroActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=emb_dim)
     agent = PPOAgent(policy, lr=3e-4, gamma=1.0, clip=0.2, vf_coef=0.5, ent_coef=0.0)
     epochs = 10
     for ep in range(epochs):

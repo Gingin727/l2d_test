@@ -7,6 +7,7 @@ if ROOT not in sys.path:
 from env.gen_jssp import generate_jssp
 from env.jsp_env_taillard import JssEnvTaillard
 from models.policy import ActorCritic
+from utils.config import emb_dim
 from algorithm.ppo import PPOAgent
 
 def main():
@@ -16,10 +17,11 @@ def main():
     # build a sample env to get feature dim
     sample_jobs = generate_jssp(n_jobs, n_m, p_low=1, p_high=10, seed=0)
     sample_env = JssEnvTaillard(sample_jobs)
-    x0, _, _, _ = sample_env.reset()
+    x0, _, _, _, _ = sample_env.reset()
     in_dim = x0.size(1)
     num_machines = len(sample_env.machines)
-    policy = ActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=8)
+    from models.policy import HeteroActorCritic
+    policy = HeteroActorCritic(in_channels=in_dim, hidden_channels=64, out_channels=64, layers=3, num_machines=num_machines, emb_dim=emb_dim)
     agent = PPOAgent(policy, lr=3e-4, gamma=1.0, clip=0.2, vf_coef=0.5, ent_coef=0.0)
     for ep in range(episodes):
         jobs = generate_jssp(n_jobs, n_m, p_low=1, p_high=10, seed=ep)

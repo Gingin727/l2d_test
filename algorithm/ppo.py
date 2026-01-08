@@ -11,18 +11,22 @@ class PPOAgent:
         self.ent_coef = ent_coef
 
     def rollout(self, env, steps=1):
-        traj = {"obs": [], "adj": [], "mask": [], "mid": [], "act": [], "logp": [], "val": [], "ret": [], "alphas_last": None}
-        x, edge_index, mask, mid = env.reset()
+        traj = {"obs": [], "adj_job": [], "adj_machine": [], "mask": [], "mid": [], "act": [], "logp": [], "val": [], "ret": [], "alphas_last": None}
+        x, ei_job, ei_machine, mask, mid = env.reset()
         done = False
         rewards = []
         while True:
-            probs, value, alphas = self.policy(x, edge_index, mask, mid)
+            if hasattr(self.policy, "encoder") and hasattr(self.policy.encoder, "layers") and self.policy.encoder.layers and isinstance(self.policy.encoder.layers[0], __import__('models.spectral_layer', fromlist=['HeteroSpectralLayer']).HeteroSpectralLayer):
+                probs, value, alphas = self.policy(x, ei_job, ei_machine, mask, mid)
+            else:
+                probs, value, alphas = self.policy(x, ei_job, mask, mid)  # fallback
             dist = torch.distributions.Categorical(probs=probs)
             action = dist.sample()
             logp = dist.log_prob(action)
-            (x_next, edge_index_next, mask_next, mid_next), r, done, info = env.step(int(action.item()))
+            (x_next, ej_next, em_next, mask_next, mid_next), r, done, info = env.step(int(action.item()))
             traj["obs"].append(x)
-            traj["adj"].append(edge_index)
+            traj["adj_job"].append(ei_job)
+            traj["adj_machine"].append(ei_machine)
             traj["mask"].append(mask)
             traj["mid"].append(mid)
             traj["act"].append(action)
@@ -30,7 +34,7 @@ class PPOAgent:
             traj["val"].append(value.detach())
             traj["alphas_last"] = [a.detach().cpu() for a in alphas]
             rewards.append(torch.tensor(r, dtype=torch.float32))
-            x, edge_index, mask, mid = x_next, edge_index_next, mask_next, mid_next
+            x, ei_job, ei_machine, mask, mid = x_next, ej_next, em_next, mask_next, mid_next
             if done:
                 break
         ret = torch.zeros(len(rewards), dtype=torch.float32)
@@ -43,7 +47,6 @@ class PPOAgent:
 
     def update(self, traj, epochs=4):
         obs = traj["obs"]
-        adj = traj["adj"]
         mask = traj["mask"]
         act = torch.stack(traj["act"])
         old_logp = torch.stack(traj["logp"]).detach()
@@ -56,7 +59,10 @@ class PPOAgent:
             value_loss = 0.0
             entropy = 0.0
             for t in range(len(obs)):
-                probs, v, _ = self.policy(obs[t], traj["adj"][t], mask[t], traj["mid"][t])
+                if hasattr(self.policy, "encoder") and hasattr(self.policy.encoder, "layers") and self.policy.encoder.layers and isinstance(self.policy.encoder.layers[0], __import__('models.spectral_layer', fromlist=['HeteroSpectralLayer']).HeteroSpectralLayer):
+                    probs, v, _ = self.policy(obs[t], traj["adj_job"][t], traj["adj_machine"][t], mask[t], traj["mid"][t])
+                else:
+                    probs, v, _ = self.policy(obs[t], traj["adj_job"][t], mask[t], traj["mid"][t])
                 dist = torch.distributions.Categorical(probs=probs)
                 logp = dist.log_prob(act[t])
                 ratio = torch.exp(logp - old_logp[t])

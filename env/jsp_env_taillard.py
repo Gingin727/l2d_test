@@ -1,4 +1,5 @@
 import torch
+from utils.config import step_penalty
 
 class JssEnvTaillard:
     def __init__(self, jobs, machines=None):
@@ -29,23 +30,23 @@ class JssEnvTaillard:
         self.op_machine = torch.tensor(self.op_machine, dtype=torch.float32)
         self.reset()
 
-    def build_edge_index(self):
+    def build_hetero_edges(self):
         n = self.n_ops
-        edges = []
+        ej = []
+        em = []
         for i in range(n):
             if self.prev_of_op[i] >= 0:
                 p = self.prev_of_op[i]
-                edges.append((p, i))
-                edges.append((i, p))
+                ej.append((p, i))
+                ej.append((i, p))
         for i in range(n):
             for j in range(i + 1, n):
                 if int(self.op_machine[i].item()) == int(self.op_machine[j].item()):
-                    edges.append((i, j))
-                    edges.append((j, i))
-        if len(edges) == 0:
-            return torch.empty(2, 0, dtype=torch.long)
-        ei = torch.tensor(edges, dtype=torch.long).t().contiguous()
-        return ei
+                    em.append((i, j))
+                    em.append((j, i))
+        ei_job = torch.tensor(ej, dtype=torch.long).t().contiguous() if len(ej) > 0 else torch.empty(2, 0, dtype=torch.long)
+        ei_machine = torch.tensor(em, dtype=torch.long).t().contiguous() if len(em) > 0 else torch.empty(2, 0, dtype=torch.long)
+        return ei_job, ei_machine
 
     def features(self):
         rem = torch.zeros(self.n_ops, dtype=torch.float32)
@@ -84,11 +85,11 @@ class JssEnvTaillard:
         return self.observe()
 
     def observe(self):
-        edge_index = self.build_edge_index()
+        ei_job, ei_machine = self.build_hetero_edges()
         x = self.features()
         mask = self.available_mask()
         mids = self.machine_ids()
-        return x, edge_index, mask, mids
+        return x, ei_job, ei_machine, mask, mids
 
     def step(self, action):
         i = int(action)
@@ -104,5 +105,5 @@ class JssEnvTaillard:
         self.timeline.append((i, m, start, finish))
         done = self.done.all().item()
         new_mk = float(self.machine_time.max().item())
-        reward = (prev_mk - new_mk) - 0.01
+        reward = (prev_mk - new_mk) - step_penalty
         return self.observe(), reward, done, {"makespan": new_mk}
