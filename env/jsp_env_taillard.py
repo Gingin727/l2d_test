@@ -29,20 +29,23 @@ class JssEnvTaillard:
         self.op_machine = torch.tensor(self.op_machine, dtype=torch.float32)
         self.reset()
 
-    def build_adj(self):
+    def build_edge_index(self):
         n = self.n_ops
-        a = torch.zeros(n, n, dtype=torch.float32)
+        edges = []
         for i in range(n):
             if self.prev_of_op[i] >= 0:
                 p = self.prev_of_op[i]
-                a[p, i] = 1.0
-                a[i, p] = 1.0
+                edges.append((p, i))
+                edges.append((i, p))
         for i in range(n):
             for j in range(i + 1, n):
                 if int(self.op_machine[i].item()) == int(self.op_machine[j].item()):
-                    a[i, j] = 1.0
-                    a[j, i] = 1.0
-        return a
+                    edges.append((i, j))
+                    edges.append((j, i))
+        if len(edges) == 0:
+            return torch.empty(2, 0, dtype=torch.long)
+        ei = torch.tensor(edges, dtype=torch.long).t().contiguous()
+        return ei
 
     def features(self):
         rem = torch.zeros(self.n_ops, dtype=torch.float32)
@@ -81,11 +84,11 @@ class JssEnvTaillard:
         return self.observe()
 
     def observe(self):
-        adj = self.build_adj()
+        edge_index = self.build_edge_index()
         x = self.features()
         mask = self.available_mask()
         mids = self.machine_ids()
-        return x, adj, mask, mids
+        return x, edge_index, mask, mids
 
     def step(self, action):
         i = int(action)

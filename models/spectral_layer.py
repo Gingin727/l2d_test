@@ -8,20 +8,30 @@ class SpectralFilterLayer(nn.Module):
         self.lin_high = nn.Linear(in_channels, out_channels)
         self.gate = nn.Linear(out_channels * 2, 1)
 
-    def normalize(self, adj):
-        n = adj.size(0)
-        adj_hat = adj + torch.eye(n, device=adj.device, dtype=adj.dtype)
-        deg = adj_hat.sum(dim=1)
-        deg_inv_sqrt = torch.pow(deg, -0.5)
-        deg_inv_sqrt[deg_inv_sqrt == float('inf')] = 0
-        d = deg_inv_sqrt.unsqueeze(0) * deg_inv_sqrt.unsqueeze(1)
-        return d * adj_hat
+    def add_self_loops(self, edge_index, num_nodes):
+        device = edge_index.device
+        loops = torch.arange(num_nodes, device=device)
+        self_loops = torch.stack([loops, loops], dim=0)
+        return torch.cat([edge_index, self_loops], dim=1)
 
-    def forward(self, x, adj):
-        a = self.normalize(adj)
-        prop_low = a @ x
-        x_low = self.lin_low(prop_low)
-        x_high = self.lin_high(x - prop_low)
+    def propagate_sparse(self, x, edge_index):
+        num_nodes = x.size(0)
+        edge_index = self.add_self_loops(edge_index, num_nodes)
+        src = edge_index[0]
+        dst = edge_index[1]
+        deg = torch.zeros(num_nodes, device=x.device, dtype=x.dtype)
+        ones = torch.ones(src.size(0), device=x.device, dtype=x.dtype)
+        deg.index_add_(0, src, ones)
+        deg = torch.clamp(deg, min=1.0)
+        w = (deg[src] * deg[dst]).pow(-0.5)
+        out = torch.zeros_like(x)
+        out.index_add_(0, dst, w.unsqueeze(1) * x[src])
+        return out
+
+    def forward(self, x, edge_index):
+        prop_low_raw = self.propagate_sparse(x, edge_index)
+        x_low = self.lin_low(prop_low_raw)
+        x_high = self.lin_high(x - prop_low_raw)
         concat = torch.cat([x_low, x_high], dim=-1)
         alpha = torch.sigmoid(self.gate(concat))
         out = alpha * x_low + (1 - alpha) * x_high

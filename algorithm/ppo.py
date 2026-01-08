@@ -12,17 +12,17 @@ class PPOAgent:
 
     def rollout(self, env, steps=1):
         traj = {"obs": [], "adj": [], "mask": [], "mid": [], "act": [], "logp": [], "val": [], "ret": [], "alphas_last": None}
-        x, adj, mask, mid = env.reset()
+        x, edge_index, mask, mid = env.reset()
         done = False
         rewards = []
         while True:
-            probs, value, alphas = self.policy(x, adj, mask, mid)
+            probs, value, alphas = self.policy(x, edge_index, mask, mid)
             dist = torch.distributions.Categorical(probs=probs)
             action = dist.sample()
             logp = dist.log_prob(action)
-            (x_next, adj_next, mask_next, mid_next), r, done, info = env.step(int(action.item()))
+            (x_next, edge_index_next, mask_next, mid_next), r, done, info = env.step(int(action.item()))
             traj["obs"].append(x)
-            traj["adj"].append(adj)
+            traj["adj"].append(edge_index)
             traj["mask"].append(mask)
             traj["mid"].append(mid)
             traj["act"].append(action)
@@ -30,7 +30,7 @@ class PPOAgent:
             traj["val"].append(value.detach())
             traj["alphas_last"] = [a.detach().cpu() for a in alphas]
             rewards.append(torch.tensor(r, dtype=torch.float32))
-            x, adj, mask, mid = x_next, adj_next, mask_next, mid_next
+            x, edge_index, mask, mid = x_next, edge_index_next, mask_next, mid_next
             if done:
                 break
         ret = torch.zeros(len(rewards), dtype=torch.float32)
@@ -56,7 +56,7 @@ class PPOAgent:
             value_loss = 0.0
             entropy = 0.0
             for t in range(len(obs)):
-                probs, v, _ = self.policy(obs[t], adj[t], mask[t], traj["mid"][t])
+                probs, v, _ = self.policy(obs[t], traj["adj"][t], mask[t], traj["mid"][t])
                 dist = torch.distributions.Categorical(probs=probs)
                 logp = dist.log_prob(act[t])
                 ratio = torch.exp(logp - old_logp[t])

@@ -12,9 +12,9 @@ class SpectralEncoder(nn.Module):
             c_in = hidden_channels
         self.layers.append(SpectralFilterLayer(c_in, out_channels))
 
-    def forward(self, x, adj):
+    def forward(self, x, edge_index):
         alphas = []
         for i, layer in enumerate(self.layers):
-            x, x_low, x_high, alpha = layer(x, adj)
+            x, x_low, x_high, alpha = layer(x, edge_index)
             alphas.append(alpha)
         return x, alphas

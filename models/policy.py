@@ -15,10 +15,10 @@ class ActorCritic(nn.Module):
             nn.Linear(hidden_channels, 1)
         )
 
-    def forward(self, x, adj, mask, machine_ids):
+    def forward(self, x, edge_index, mask, machine_ids):
         mvec = self.m_emb(machine_ids)
         x_cat = torch.cat([x, mvec], dim=1)
-        emb, alphas = self.encoder(x_cat, adj)
+        emb, alphas = self.encoder(x_cat, edge_index)
         logits = self.actor_head(emb).squeeze(-1)
         logits = logits.masked_fill(~mask, -1e9)
         probs = torch.softmax(logits, dim=0)

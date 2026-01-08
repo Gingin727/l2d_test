@@ -6,20 +6,17 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from models.spectral_layer import SpectralFilterLayer
 
-def build_adj():
+def build_edge_index():
     n = 6
-    a = torch.zeros(n, n, dtype=torch.float32)
-    edges = [(0, 1), (1, 2), (3, 4), (4, 5), (1, 4), (2, 5)]
-    for i, j in edges:
-        a[i, j] = 1.0
-        a[j, i] = 1.0
-    return a
+    edges = [(0, 1), (1, 0), (1, 2), (2, 1), (3, 4), (4, 3), (4, 5), (5, 4), (1, 4), (4, 1), (2, 5), (5, 2)]
+    ei = torch.tensor(edges, dtype=torch.long).t().contiguous()
+    return ei, n
 
 def main():
-    adj = build_adj()
-    x = torch.randn(adj.size(0), 4)
+    edge_index, n = build_edge_index()
+    x = torch.randn(n, 4)
     layer = SpectralFilterLayer(4, 8)
-    out, x_low, x_high, alpha = layer(x, adj)
+    out, x_low, x_high, alpha = layer(x, edge_index)
     print(out.shape)
     print(x_low.mean().item(), x_low.std().item())
     print(x_high.mean().item(), x_high.std().item())

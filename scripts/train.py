@@ -11,7 +11,7 @@ from algorithm.ppo import PPOAgent
 
 def main():
     env = JssEnv()
-    x0, _, _, _ = env.reset()
+    x0, edge_index0, _, _ = env.reset()
     in_dim = x0.size(1)
     num_machines = len(env.machines)
     policy = ActorCritic(in_channels=in_dim, hidden_channels=32, out_channels=32, layers=3, num_machines=num_machines, emb_dim=8)

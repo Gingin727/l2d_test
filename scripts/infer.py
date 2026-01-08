@@ -40,12 +40,12 @@ def main():
         print("loaded", ckpt_path)
     else:
         print("no checkpoint found, using random-initialized policy")
-    x, adj, mask, mid = env.reset()
+    x, edge_index, mask, mid = env.reset()
     done = False
     while not done:
-        probs, value, _ = policy(x, adj, mask, mid)
+        probs, value, _ = policy(x, edge_index, mask, mid)
         action = torch.argmax(probs).item()
-        (x, adj, mask, mid), r, done, info = env.step(action)
+        (x, edge_index, mask, mid), r, done, info = env.step(action)
     print("makespan", info["makespan"])
     print(text_gantt(env.timeline, env.n_ops))
 
