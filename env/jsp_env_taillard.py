@@ -56,7 +56,13 @@ class JssEnvTaillard:
             done = sum(1 for k in range(self.n_ops) if self.job_of_op[k] == j and self.done[k])
             rem[i] = total - done
         comp = self.done.float()
-        x = torch.stack([self.proc_times, rem, comp], dim=1)
+        current_time = torch.max(self.machine_time.max(), self.job_time.max())
+        m_idx = self.op_machine.long()
+        m_avail = self.machine_time[m_idx] - current_time
+        j_idx = torch.tensor(self.job_of_op, dtype=torch.long)
+        job_avail = self.job_time[j_idx] - current_time
+        feat_wait = torch.relu(m_avail - job_avail)
+        x = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
         return x
 
     def machine_ids(self):
