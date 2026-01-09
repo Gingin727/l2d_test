@@ -71,6 +71,10 @@ class JssEnvTaillard:
         feat_wait = torch.relu(m_avail - job_avail)
         pos = self.op_step
         d = pos_enc_dim
+        proc_norm = torch.log1p(self.proc_times)
+        rem_norm = torch.log1p(rem)
+        wait_norm = torch.log1p(feat_wait)
+        scalars = torch.stack([proc_norm, rem_norm, comp, wait_norm], dim=1)
         if d > 0:
             div = torch.exp(torch.arange(0, d, 2, dtype=torch.float32) * (-math.log(10000.0) / d))
             sin = torch.sin(pos.unsqueeze(1) * div)
@@ -78,10 +82,9 @@ class JssEnvTaillard:
             pe = torch.zeros(self.n_ops, d, dtype=torch.float32)
             pe[:, 0::2] = sin
             pe[:, 1::2] = cos
-            scalars = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
             x = torch.cat([scalars, pe], dim=1)
         else:
-            x = torch.stack([self.proc_times, rem, comp, feat_wait], dim=1)
+            x = scalars
         return x
 
     def machine_ids(self):

@@ -72,7 +72,7 @@ class HeteroSpectralLayer(nn.Module):
         out_m_low = self.lin_m_low(agg_m)
         out_m_high = self.lin_m_high(x - agg_m)
         concat = torch.cat([out_job, out_m_low, out_m_high], dim=-1)
-        weights = torch.softmax(self.gate(concat), dim=-1)
+        weights = torch.sigmoid(self.gate(concat))
         wj, wl, wh = weights.split(1, dim=-1)
         out = wj * out_job + wl * out_m_low + wh * out_m_high
         return out, out_job, out_m_low, out_m_high, weights
