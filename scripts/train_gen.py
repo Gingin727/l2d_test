@@ -28,12 +28,22 @@ def main():
         env = JssEnvTaillard(jobs)
         traj, info = agent.rollout(env)
         stats = agent.update(traj, epochs=4)
-        print(ep, info["makespan"], stats["policy_loss"], stats["value_loss"])
+        print(ep, info["makespan"], stats["policy_loss"], stats["value_loss"], flush=True)
+        if n_jobs == 15 and n_m == 15 and (ep + 1) % 1000 == 0:
+            ckpt_dir = os.path.join(ROOT, "checkpoints")
+            os.makedirs(ckpt_dir, exist_ok=True)
+            alt_path = os.path.join(ckpt_dir, "ours_15x15.pt")
+            torch.save(policy.state_dict(), alt_path)
+            print("checkpoint saved", alt_path, flush=True)
     ckpt_dir = os.path.join(ROOT, "checkpoints")
     os.makedirs(ckpt_dir, exist_ok=True)
     ckpt_path = os.path.join(ckpt_dir, f"spectral_policy_{n_jobs}x{n_m}.pt")
     torch.save(policy.state_dict(), ckpt_path)
     print("saved", ckpt_path)
+    if n_jobs == 15 and n_m == 15 and episodes >= 10000:
+        alt_path = os.path.join(ckpt_dir, "ours_15x15.pt")
+        torch.save(policy.state_dict(), alt_path)
+        print("saved", alt_path)
 
 if __name__ == "__main__":
     main()
