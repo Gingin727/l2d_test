@@ -15,12 +15,20 @@ class ActorCritic(nn.Module):
             nn.Linear(hidden_channels, 1)
         )
 
-    def forward(self, x, edge_index, mask, machine_ids):
+    def forward(self, x, edge_index, mask, machine_ids, batch_ptr=None):
         mvec = self.m_emb(machine_ids)
         x_cat = torch.cat([x, mvec], dim=1)
         emb, alphas = self.encoder(x_cat, edge_index)
         logits = self.actor_head(emb).squeeze(-1)
         logits = logits.masked_fill(~mask, -1e9)
         probs = torch.softmax(logits, dim=0)
-        value = self.critic_mlp(emb.mean(dim=0))
-        return probs, value.squeeze(-1), alphas
+        if batch_ptr is None:
+            value = self.critic_mlp(emb.mean(dim=0)).squeeze(-1)
+        else:
+            vals = []
+            for i in range(len(batch_ptr) - 1):
+                s = batch_ptr[i]
+                e = batch_ptr[i + 1]
+                vals.append(self.critic_mlp(emb[s:e].mean(dim=0)).squeeze(-1))
+            value = torch.stack(vals, dim=0)
+        return probs, value, alphas

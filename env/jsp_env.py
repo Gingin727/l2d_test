@@ -23,7 +23,26 @@ class JssEnv:
                 idx += 1
         self.proc_times = torch.tensor(self.proc_times, dtype=torch.float32)
         self.op_machine = torch.tensor(self.op_machine, dtype=torch.float32)
+        self.cached_ei = self._precompute_edge_index()
         self.reset()
+
+    def _precompute_edge_index(self):
+        n = self.n_ops
+        edges = []
+        for i in range(n):
+            if self.prev_of_op[i] >= 0:
+                p = self.prev_of_op[i]
+                edges.append((p, i))
+                edges.append((i, p))
+        for i in range(n):
+            for j in range(i + 1, n):
+                if int(self.op_machine[i].item()) == int(self.op_machine[j].item()):
+                    edges.append((i, j))
+                    edges.append((j, i))
+        if len(edges) == 0:
+            return torch.empty(2, 0, dtype=torch.long)
+        ei = torch.tensor(edges, dtype=torch.long).t().contiguous()
+        return ei
 
     def build_edge_index(self):
         n = self.n_ops
@@ -73,7 +92,7 @@ class JssEnv:
         return self.observe()
 
     def observe(self):
-        edge_index = self.build_edge_index()
+        edge_index = self.cached_ei
         x = self.features()
         mask = self.available_mask()
         mids = torch.tensor([self.machine_index[int(self.op_machine[i].item())] for i in range(self.n_ops)], dtype=torch.long)
